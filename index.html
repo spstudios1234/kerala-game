@@ -11,7 +11,7 @@ input{width:100%;padding:14px;margin:8px 0;border:1px solid #9aa49c;border-radiu
 button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:10px;background:#f2b705;color:#14231f;font-weight:800;font-size:15px}
 button.secondary{background:#e6e9e1}button.guest{background:#173e30;color:#fff}button:disabled{opacity:.55}
 #message{min-height:42px;font-size:14px;white-space:pre-wrap;color:#a12a20}#message.ok{color:#176b3a}
-#game{display:none;text-align:center}#game button{max-width:240px}#map{position:relative;width:100%;height:55vh;min-height:300px;max-height:650px;border-radius:12px;margin:14px 0;background:#e9e5d8 url("https://raw.githubusercontent.com/spstudios1234/kerala-game/main/pattambi_blue_boundary_area.png") center/contain no-repeat;overflow:hidden;border:1px solid #9aa49c;touch-action:pan-y}#mapZoom{position:absolute;z-index:5;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}#mapZoom button{width:42px;height:42px;margin:0;padding:0;border:1px solid #777;border-radius:9px;background:#fff;color:#14231f;font-size:24px;box-shadow:0 2px 8px #0005}#startGame{display:none;background:#176b3a;color:#fff;font-size:18px;padding:16px}#spawnPin{display:none;position:absolute;left:50%;top:50%;width:22px;height:22px;border:4px solid white;border-radius:50%;background:#e32636;box-shadow:0 1px 8px #000;transform:translate(-50%,-50%);pointer-events:none}#mapHint{position:absolute;left:8px;right:8px;bottom:8px;background:#fffE;padding:7px;border-radius:8px;font-size:12px;text-align:center}#locationSelect{width:100%;padding:13px;border:1px solid #9aa49c;border-radius:10px;font-size:16px;margin:8px 0}.mapnote{font-size:13px}#startMessage{font-size:14px;color:#176b3a;min-height:24px}
+#game{display:none;text-align:center}#game button{max-width:240px}#map{position:relative;width:100%;height:55vh;min-height:300px;max-height:650px;border-radius:12px;margin:14px 0;background:#e9e5d8;overflow:hidden;border:1px solid #9aa49c;touch-action:none;user-select:none}#mapImage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;pointer-events:none;will-change:transform}#mapZoom{position:absolute;z-index:5;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}#mapZoom button{width:42px;height:42px;margin:0;padding:0;border:1px solid #777;border-radius:9px;background:#fff;color:#14231f;font-size:24px;box-shadow:0 2px 8px #0005}#startGame{display:none;background:#176b3a;color:#fff;font-size:18px;padding:16px}#spawnPin{display:none;position:absolute;left:50%;top:50%;width:22px;height:22px;border:4px solid white;border-radius:50%;background:#e32636;box-shadow:0 1px 8px #000;transform:translate(-50%,-50%);pointer-events:none}#mapHint{position:absolute;left:8px;right:8px;bottom:8px;background:#fffE;padding:7px;border-radius:8px;font-size:12px;text-align:center}#locationSelect{width:100%;padding:13px;border:1px solid #9aa49c;border-radius:10px;font-size:16px;margin:8px 0}.mapnote{font-size:13px}#startMessage{font-size:14px;color:#176b3a;min-height:24px}
 #modeLabel{display:inline-block;background:#e6e9e1;border-radius:20px;padding:6px 12px;font-size:12px;font-weight:800}
 small{color:#69746d}
 
@@ -46,7 +46,7 @@ small{color:#69746d}
 <h1>CHOOSE YOUR STARTING LOCATION</h1>
 <p id="modeLabel">GUEST MODE</p>
 <p id="welcome">Choose where your Kerala journey begins.</p>
-<div id="map" role="application" aria-label="Pattambi map. Tap to place spawn point"><div id="mapZoom"><button id="zoomIn" type="button" aria-label="Zoom in">+</button><button id="zoomOut" type="button" aria-label="Zoom out">−</button></div><div id="spawnPin"></div><div id="mapHint">Tap the map to place your spawn marker</div></div>
+<div id="map" role="application" aria-label="Pattambi map. Tap to place spawn point"><img id="mapImage" draggable="false" alt="Pattambi selected area map" src="https://raw.githubusercontent.com/spstudios1234/kerala-game/main/pattambi_blue_boundary_area.png"><div id="mapZoom"><button id="zoomIn" type="button" aria-label="Zoom in">+</button><button id="zoomOut" type="button" aria-label="Zoom out">−</button></div><div id="spawnPin"></div><div id="mapHint">Tap the map to place your spawn marker</div></div>
 <p class="mapnote">Pattambi map only. Tap the map to choose a spawn position. The marker position is saved relative to this image.</p>
 <p id="selectedInfo">Spawn position: tap anywhere inside the Pattambi map.</p>
 <button id="startGame" type="button">▶ START</button>
@@ -79,29 +79,46 @@ small{color:#69746d}
  };
  let client=null;
  const map=$('map'),pin=$('spawnPin');
+ const mapImage=$('mapImage');
  let spawn={x:50,y:50};
  let hasSpawnSelection=false;
- let zoom=1;
- function setZoom(next){zoom=Math.max(1,Math.min(4,next));map.style.backgroundSize=(zoom*100)+'% auto';$('zoomIn').disabled=zoom>=4;$('zoomOut').disabled=zoom<=1;$('zoomIn').style.opacity=zoom>=4?'.45':'1';$('zoomOut').style.opacity=zoom<=1?'.45':'1';}
- $('zoomIn').addEventListener('click',e=>{e.stopPropagation();setZoom(zoom+0.5);});
- $('zoomOut').addEventListener('click',e=>{e.stopPropagation();setZoom(zoom-0.5);});
- setZoom(1);
+ let zoom=1,panX=0,panY=0,drag=null,dragMoved=false;
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function mapImageRect(){
+   const r=map.getBoundingClientRect(),iw=mapImage.naturalWidth||1,ih=mapImage.naturalHeight||1;
+   const scale=Math.min(r.width/iw,r.height/ih),w=iw*scale,h=ih*scale;
+   return {left:(r.width-w)/2,top:(r.height-h)/2,width:w,height:h,box:r};
+ }
+ function renderMap(){mapImage.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';$('zoomIn').disabled=zoom>=8;$('zoomOut').disabled=zoom<=1;$('zoomIn').style.opacity=zoom>=8?'.45':'1';$('zoomOut').style.opacity=zoom<=1?'.45':'1';}
+ function zoomAt(next,cx=map.clientWidth/2,cy=map.clientHeight/2){
+   const nz=clamp(next,1,8),ratio=nz/zoom;
+   panX=cx-(cx-panX)*ratio;panY=cy-(cy-panY)*ratio;zoom=nz;
+   if(zoom===1){panX=0;panY=0;}renderMap();
+ }
+ $('zoomIn').addEventListener('click',e=>{e.stopPropagation();zoomAt(zoom*1.5);});
+ $('zoomOut').addEventListener('click',e=>{e.stopPropagation();zoomAt(zoom/1.5);});
+ map.addEventListener('wheel',e=>{e.preventDefault();const r=map.getBoundingClientRect();zoomAt(zoom*(e.deltaY<0?1.25:.8),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+ map.addEventListener('pointerdown',e=>{if(e.target.closest('#mapZoom'))return;drag={x:e.clientX,y:e.clientY,px:panX,py:panY};dragMoved=false;map.setPointerCapture(e.pointerId);});
+ map.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)dragMoved=true;if(zoom>1){panX=drag.px+dx;panY=drag.py+dy;renderMap();}});
+ map.addEventListener('pointerup',e=>{if(!drag)return;const moved=dragMoved;drag=null;if(!moved)mapTap(e);});
+ map.addEventListener('pointercancel',()=>{drag=null;});
+ renderMap();
  function placePin(x,y){
    spawn={x,y};hasSpawnSelection=true;
-   pin.style.display='block';
-   pin.style.left=x+'%';pin.style.top=y+'%';
+   pin.style.display='block';pin.style.left=x+'%';pin.style.top=y+'%';
    $('selectedInfo').textContent='Selected map position: '+x.toFixed(1)+'% across, '+y.toFixed(1)+'% down.';
-   $('startGame').style.display='block';
-   $('startMessage').textContent='';
+   $('startGame').style.display='block';$('startMessage').textContent='';
  }
  function mapTap(e){
-   if(e.target.closest('#mapZoom'))return;
-   const r=map.getBoundingClientRect();
-   const x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));
-   const y=Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100));
+   if(e.target.closest('#mapZoom')||dragMoved)return;
+   const r=map.getBoundingClientRect(),ir=mapImageRect();
+   const localX=(e.clientX-r.left-panX-map.clientWidth/2)/zoom+map.clientWidth/2;
+   const localY=(e.clientY-r.top-panY-map.clientHeight/2)/zoom+map.clientHeight/2;
+   const x=clamp((localX-ir.left)/ir.width*100,0,100),y=clamp((localY-ir.top)/ir.height*100,0,100);
+   if(localX<ir.left||localX>ir.left+ir.width||localY<ir.top||localY>ir.top+ir.height)return;
    placePin(x,y);
  }
- map.addEventListener('click',mapTap);
+ window.addEventListener('resize',renderMap);
  $('startGame').style.display='none';
  pin.style.display='none';
  $('selectedInfo').textContent='Spawn position: tap the map to choose where your player starts.';
@@ -114,19 +131,19 @@ small{color:#69746d}
    scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e8);scene.fog=new THREE.Fog(0x9bc9e8,75,190);
    camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.1,400);
    renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
-   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;
+   renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
    $('world').insertBefore(renderer.domElement,$('worldHud'));
    scene.add(new THREE.HemisphereLight(0xd9efff,0x536044,2));
-   const sun=new THREE.DirectionalLight(0xfff0cf,2.1);sun.position.set(-35,55,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
-   const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),new THREE.MeshStandardMaterial({color:0x56864a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+   const sun=new THREE.DirectionalLight(0xfff0cf,2.1);sun.position.set(-35,55,20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-75;sun.shadow.camera.right=75;sun.shadow.camera.top=75;sun.shadow.camera.bottom=-75;sun.shadow.bias=-0.00025;scene.add(sun);
+   const terrainGeo=new THREE.PlaneGeometry(220,220,100,100);const pos=terrainGeo.attributes.position;for(let i=0;i<pos.count;i++){const x=pos.getX(i),y=pos.getY(i);pos.setZ(i,Math.sin(x*.075)*.55+Math.cos(y*.09)*.4+Math.sin((x+y)*.035)*.7);}terrainGeo.computeVertexNormals();const ground=new THREE.Mesh(terrainGeo,new THREE.MeshStandardMaterial({color:0x659653,roughness:.96,metalness:0}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
    // Procedural road grid and simple roadside buildings/trees for the first playable prototype.
-   const roadMat=new THREE.MeshStandardMaterial({color:0x343a3c,roughness:1});
+   const roadMat=new THREE.MeshStandardMaterial({color:0x303638,roughness:.88,metalness:.02});const lineMat=new THREE.MeshStandardMaterial({color:0xe9dfb8,roughness:.8});
    for(let i=-80;i<=80;i+=32){
      const a=new THREE.Mesh(new THREE.BoxGeometry(220,.12,7),roadMat);a.position.set(0,.06,i);scene.add(a);
-     const b=new THREE.Mesh(new THREE.BoxGeometry(7,.12,220),roadMat);b.position.set(i,.065,0);scene.add(b);
+     const b=new THREE.Mesh(new THREE.BoxGeometry(7,.12,220),roadMat);b.position.set(i,.065,0);scene.add(b);for(let p=-100;p<100;p+=12){const la=new THREE.Mesh(new THREE.BoxGeometry(.16,.025,4),lineMat);la.position.set(0,.14,p+i*.0);scene.add(la);const lb=new THREE.Mesh(new THREE.BoxGeometry(4,.025,.16),lineMat);lb.position.set(p,.14,0);scene.add(lb);}
    }
    const buildingMats=[0xd8c9a8,0xc8d4d2,0xd5b6a0,0xe0d7bd].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
-   const treeMat=new THREE.MeshStandardMaterial({color:0x245b32}),trunkMat=new THREE.MeshStandardMaterial({color:0x65452c});
+   const treeMat=new THREE.MeshStandardMaterial({color:0x245b32,roughness:.9}),trunkMat=new THREE.MeshStandardMaterial({color:0x65452c,roughness:1}),windowMat=new THREE.MeshStandardMaterial({color:0x8ec5d8,metalness:.25,roughness:.25,emissive:0x142b35});
    for(let i=0;i<130;i++){
      const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;
      if(Math.min(...[-80,-48,-16,16,48,80].map(v=>Math.abs(x-v)),...[-80,-48,-16,16,48,80].map(v=>Math.abs(z-v)))<7)continue;
@@ -136,12 +153,12 @@ small{color:#69746d}
      }else{
        const w=4+Math.random()*5,h=3+Math.random()*7,d=4+Math.random()*5;
        const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),buildingMats[i%buildingMats.length]);b.position.set(x,h/2,z);b.castShadow=true;scene.add(b);
-       const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.3,.35,d+.3),new THREE.MeshStandardMaterial({color:0x7a4434}));roof.position.set(x,h+.16,z);scene.add(roof);
+       const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.3,.35,d+.3),new THREE.MeshStandardMaterial({color:0x7a4434,roughness:.8}));roof.position.set(x,h+.16,z);roof.castShadow=true;scene.add(roof);const win=new THREE.Mesh(new THREE.BoxGeometry(.9,.9,.06),windowMat);win.position.set(x,h*.62,z+d/2+.04);scene.add(win);
      }
    }
    player=new THREE.Group();
-   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,.9,4,8),new THREE.MeshStandardMaterial({color:0x1b3549}));body.position.y=1.15;body.castShadow=true;player.add(body);
-   const head=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshStandardMaterial({color:0xd8a77c}));head.position.y=2.05;player.add(head);
+   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,.9,6,12),new THREE.MeshStandardMaterial({color:0x1b3549,roughness:.72}));body.position.y=1.15;body.castShadow=true;player.add(body);
+   const head=new THREE.Mesh(new THREE.SphereGeometry(.38,20,16),new THREE.MeshStandardMaterial({color:0xd8a77c,roughness:.78}));head.position.y=2.05;player.add(head);
    scene.add(player);
    const saved=JSON.parse(localStorage.getItem('pattambiSpawnPoint')||'null');
    if(saved){player.position.set((saved.xPercent-50)*1.1,0,(saved.yPercent-50)*1.1);}
