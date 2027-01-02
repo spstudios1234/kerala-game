@@ -11,7 +11,7 @@ input{width:100%;padding:14px;margin:8px 0;border:1px solid #9aa49c;border-radiu
 button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:10px;background:#f2b705;color:#14231f;font-weight:800;font-size:15px}
 button.secondary{background:#e6e9e1}button.guest{background:#173e30;color:#fff}button:disabled{opacity:.55}
 #message{min-height:42px;font-size:14px;white-space:pre-wrap;color:#a12a20}#message.ok{color:#176b3a}
-#game{display:none;text-align:center}#game button{max-width:240px}#map{position:relative;width:100%;height:55vh;min-height:300px;max-height:650px;border-radius:12px;margin:14px 0;background:#e9e5d8 url("https://raw.githubusercontent.com/spstudios1234/kerala-game/main/pattambi_blue_boundary_area.png") center/contain no-repeat;overflow:hidden;border:1px solid #9aa49c;touch-action:pan-y}#spawnPin{position:absolute;left:50%;top:50%;width:22px;height:22px;border:4px solid white;border-radius:50%;background:#e32636;box-shadow:0 1px 8px #000;transform:translate(-50%,-50%);pointer-events:none}#mapHint{position:absolute;left:8px;right:8px;bottom:8px;background:#fffE;padding:7px;border-radius:8px;font-size:12px;text-align:center}#locationSelect{width:100%;padding:13px;border:1px solid #9aa49c;border-radius:10px;font-size:16px;margin:8px 0}.mapnote{font-size:13px}#startMessage{font-size:14px;color:#176b3a;min-height:24px}
+#game{display:none;text-align:center}#game button{max-width:240px}#map{position:relative;width:100%;height:55vh;min-height:300px;max-height:650px;border-radius:12px;margin:14px 0;background:#e9e5d8 url("https://raw.githubusercontent.com/spstudios1234/kerala-game/main/pattambi_blue_boundary_area.png") center/contain no-repeat;overflow:hidden;border:1px solid #9aa49c;touch-action:pan-y}#mapZoom{position:absolute;z-index:5;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}#mapZoom button{width:42px;height:42px;margin:0;padding:0;border:1px solid #777;border-radius:9px;background:#fff;color:#14231f;font-size:24px;box-shadow:0 2px 8px #0005}#startGame{display:none;background:#176b3a;color:#fff;font-size:18px;padding:16px}#spawnPin{position:absolute;left:50%;top:50%;width:22px;height:22px;border:4px solid white;border-radius:50%;background:#e32636;box-shadow:0 1px 8px #000;transform:translate(-50%,-50%);pointer-events:none}#mapHint{position:absolute;left:8px;right:8px;bottom:8px;background:#fffE;padding:7px;border-radius:8px;font-size:12px;text-align:center}#locationSelect{width:100%;padding:13px;border:1px solid #9aa49c;border-radius:10px;font-size:16px;margin:8px 0}.mapnote{font-size:13px}#startMessage{font-size:14px;color:#176b3a;min-height:24px}
 #modeLabel{display:inline-block;background:#e6e9e1;border-radius:20px;padding:6px 12px;font-size:12px;font-weight:800}
 small{color:#69746d}
 </style>
@@ -36,10 +36,10 @@ small{color:#69746d}
 <h1>CHOOSE YOUR STARTING LOCATION</h1>
 <p id="modeLabel">GUEST MODE</p>
 <p id="welcome">Choose where your Kerala journey begins.</p>
-<div id="map" role="application" aria-label="Pattambi map. Tap to place spawn point"><div id="spawnPin"></div><div id="mapHint">Tap the map to place your spawn marker</div></div>
+<div id="map" role="application" aria-label="Pattambi map. Tap to place spawn point"><div id="mapZoom"><button id="zoomIn" type="button" aria-label="Zoom in">+</button><button id="zoomOut" type="button" aria-label="Zoom out">−</button></div><div id="spawnPin"></div><div id="mapHint">Tap the map to place your spawn marker</div></div>
 <p class="mapnote">Pattambi map only. Tap the map to choose a spawn position. The marker position is saved relative to this image.</p>
 <p id="selectedInfo">Spawn position: tap anywhere inside the Pattambi map.</p>
-<button id="confirmLocation" type="button">SAVE SPAWN POINT</button>
+<button id="startGame" type="button">▶ START</button>
 <p id="startMessage" role="status"></p>
 <p><small>This saves the selected position on the Pattambi map image. Geographic coordinates and the playable 3D world are not yet connected.</small></p>
 <button id="logout" type="button">Back to login</button>
@@ -64,7 +64,7 @@ small{color:#69746d}
  };
  let client=null;
  const map=$('map'),pin=$('spawnPin');
- let spawn={x:50,y:50};
+ let spawn={x:50,y:50};\n let zoom=1;\n function setZoom(next){zoom=Math.max(1,Math.min(4,next));map.style.backgroundSize=(zoom*100)+'% auto';$('zoomIn').disabled=zoom>=4;$('zoomOut').disabled=zoom<=1;}
  function placePin(x,y){
    spawn={x,y};
    pin.style.left=x+'%';pin.style.top=y+'%';
