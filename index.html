@@ -9,9 +9,10 @@
 h1{font-size:27px;margin:0 0 8px}p{line-height:1.5;color:#52605a}
 input{width:100%;padding:14px;margin:8px 0;border:1px solid #9aa49c;border-radius:10px;font-size:16px}
 button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:10px;background:#f2b705;color:#14231f;font-weight:800;font-size:15px}
-button.secondary{background:#e6e9e1}button:disabled{opacity:.55}
+button.secondary{background:#e6e9e1}button.guest{background:#173e30;color:#fff}button:disabled{opacity:.55}
 #message{min-height:42px;font-size:14px;white-space:pre-wrap;color:#a12a20}#message.ok{color:#176b3a}
 #game{display:none;text-align:center}#game button{max-width:240px}
+#modeLabel{display:inline-block;background:#e6e9e1;border-radius:20px;padding:6px 12px;font-size:12px;font-weight:800}
 small{color:#69746d}
 </style>
 </head>
@@ -19,22 +20,24 @@ small{color:#69746d}
 <main class="card">
 <section id="auth">
 <h1>KERALA OPEN WORLD</h1>
-<p>Sign in or create an account to continue.</p>
+<p>Sign in, create an account, or enter as a guest.</p>
 <form id="form">
 <input id="email" type="email" autocomplete="email" placeholder="Email address" required>
 <input id="password" type="password" autocomplete="current-password" minlength="8" placeholder="Password (at least 8 characters)" required>
 <button id="submit" type="submit">Log in</button>
 </form>
 <button id="toggle" class="secondary" type="button">Create a new account</button>
+<button id="guest" class="guest" type="button">▶ PLAY AS GUEST</button>
 <button id="reset" class="secondary" type="button">Forgot password?</button>
 <div id="message" role="status" aria-live="polite"></div>
-<small>Authentication is handled by Supabase. Never share your password.</small>
+<small>Guest play does not require an account. Account sign-in uses Supabase.</small>
 </section>
 <section id="game">
-<h1>Login successful</h1>
-<p>Your Kerala Open World account is connected to Supabase.</p>
-<p><b>Game build pending:</b> the uploaded game template still contains an unprocessed map placeholder. The actual game source and converted Kerala map must be added before gameplay can start.</p>
-<button id="logout" type="button">Sign out</button>
+<h1>KERALA OPEN WORLD</h1>
+<p id="modeLabel">GUEST MODE</p>
+<p id="welcome">You entered as a guest.</p>
+<p><b>Game build pending:</b> this GitHub page currently contains the login and entry screen only. The playable game source and processed Kerala map still need to be added before gameplay can start.</p>
+<button id="logout" type="button">Back to login</button>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -43,18 +46,52 @@ small{color:#69746d}
  const URL='https://lmflzhnditioisnuqksj.supabase.co';
  const KEY='sb_publishable_s1gncrvwJ2kJ_n9HCUqEnQ_M2-C7c_E';
  const $=id=>document.getElementById(id);
- const auth=$('auth'),game=$('game'),form=$('form'),email=$('email'),password=$('password'),submit=$('submit'),toggle=$('toggle'),reset=$('reset'),message=$('message');
- let mode='login';
+ const auth=$('auth'),game=$('game'),form=$('form'),email=$('email'),password=$('password'),submit=$('submit'),toggle=$('toggle'),guest=$('guest'),reset=$('reset'),message=$('message');
+ let mode='login',guestMode=false;
  const say=(text,ok=false)=>{message.textContent=text;message.className=ok?'ok':''};
- if(!window.supabase?.createClient){say('Could not load Supabase. Check your internet connection.');return}
- const client=window.supabase.createClient(URL,KEY);
- const show=session=>{auth.style.display=session?'none':'block';game.style.display=session?'block':'none'};
- client.auth.onAuthStateChange((_event,session)=>show(!!session));
- client.auth.getSession().then(({data,error})=>{if(error)say(error.message);show(!!data?.session)});
+ const show=(session)=>{
+   const entered=!!session||guestMode;
+   auth.style.display=entered?'none':'block';
+   game.style.display=entered?'block':'none';
+   $('modeLabel').textContent=session?'ACCOUNT MODE':'GUEST MODE';
+   $('welcome').textContent=session?'You are signed in.':'You entered as a guest. No account is required.';
+ };
+ let client=null;
+ if(!window.supabase?.createClient){say('Could not load Supabase. Guest mode is still available.');}
+ else{
+   client=window.supabase.createClient(URL,KEY);
+   client.auth.onAuthStateChange((_event,session)=>show(session));
+   client.auth.getSession().then(({data,error})=>{if(error)say(error.message);show(data?.session)});
+ }
  toggle.onclick=()=>{mode=mode==='login'?'signup':'login';submit.textContent=mode==='login'?'Log in':'Create account';toggle.textContent=mode==='login'?'Create a new account':'I already have an account';password.autocomplete=mode==='login'?'current-password':'new-password';say('')};
- form.onsubmit=async e=>{e.preventDefault();submit.disabled=toggle.disabled=true;say(mode==='login'?'Signing in…':'Creating account…');try{const credentials={email:email.value.trim(),password:password.value};const result=mode==='login'?await client.auth.signInWithPassword(credentials):await client.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+location.pathname}});if(result.error)throw result.error;if(mode==='signup'&&!result.data.session)say('Account created. Check your email, confirm your address, then log in.',true);else show(true)}catch(err){say(err.message||'Authentication failed.')}finally{submit.disabled=toggle.disabled=false}};
- reset.onclick=async()=>{if(!email.value.trim())return say('Enter your email address first.');reset.disabled=true;try{const {error}=await client.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;say('Password reset email sent. Check your inbox.',true)}catch(err){say(err.message||'Could not send reset email.')}finally{reset.disabled=false}};
- $('logout').onclick=async()=>{const {error}=await client.auth.signOut();if(error)say(error.message)};
+ guest.onclick=()=>{guestMode=true;show(null)};
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   if(!client)return say('Sign-in is unavailable because Supabase did not load. You can still use guest entry.');
+   submit.disabled=toggle.disabled=guest.disabled=true;say(mode==='login'?'Signing in…':'Creating account…');
+   try{
+     const credentials={email:email.value.trim(),password:password.value};
+     const result=mode==='login'?await client.auth.signInWithPassword(credentials):await client.auth.signUp({...credentials,options:{emailRedirectTo:location.origin+location.pathname}});
+     if(result.error)throw result.error;
+     guestMode=false;
+     if(mode==='signup'&&!result.data.session)say('Account created. Check your email, confirm your address, then log in.',true);
+     else show(result.data.session);
+   }catch(err){say(err.message||'Authentication failed.')}
+   finally{submit.disabled=toggle.disabled=guest.disabled=false}
+ };
+ reset.onclick=async()=>{
+   if(!email.value.trim())return say('Enter your email address first.');
+   if(!client)return say('Supabase is unavailable.');
+   reset.disabled=true;
+   try{const {error}=await client.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;say('Password reset email sent. Check your inbox.',true)}
+   catch(err){say(err.message||'Could not send reset email.')}
+   finally{reset.disabled=false}
+ };
+ $('logout').onclick=async()=>{
+   guestMode=false;
+   if(client){const {error}=await client.auth.signOut();if(error)say(error.message)}
+   show(null);
+ };
 })();
 </script>
 </body>
