@@ -14,6 +14,16 @@ button.secondary{background:#e6e9e1}button.guest{background:#173e30;color:#fff}b
 #game{display:none;text-align:center}#game button{max-width:240px}#map{position:relative;width:100%;height:55vh;min-height:300px;max-height:650px;border-radius:12px;margin:14px 0;background:#e9e5d8 url("https://raw.githubusercontent.com/spstudios1234/kerala-game/main/pattambi_blue_boundary_area.png") center/contain no-repeat;overflow:hidden;border:1px solid #9aa49c;touch-action:pan-y}#mapZoom{position:absolute;z-index:5;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}#mapZoom button{width:42px;height:42px;margin:0;padding:0;border:1px solid #777;border-radius:9px;background:#fff;color:#14231f;font-size:24px;box-shadow:0 2px 8px #0005}#startGame{display:none;background:#176b3a;color:#fff;font-size:18px;padding:16px}#spawnPin{position:absolute;left:50%;top:50%;width:22px;height:22px;border:4px solid white;border-radius:50%;background:#e32636;box-shadow:0 1px 8px #000;transform:translate(-50%,-50%);pointer-events:none}#mapHint{position:absolute;left:8px;right:8px;bottom:8px;background:#fffE;padding:7px;border-radius:8px;font-size:12px;text-align:center}#locationSelect{width:100%;padding:13px;border:1px solid #9aa49c;border-radius:10px;font-size:16px;margin:8px 0}.mapnote{font-size:13px}#startMessage{font-size:14px;color:#176b3a;min-height:24px}
 #modeLabel{display:inline-block;background:#e6e9e1;border-radius:20px;padding:6px 12px;font-size:12px;font-weight:800}
 small{color:#69746d}
+
+#world{display:none;position:fixed;inset:0;background:#101a17;color:#fff;z-index:20;padding:0;overflow:hidden}
+#world canvas{display:block;width:100%;height:100%;touch-action:none}
+#worldHud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+#worldHud span{background:#07130dcc;padding:9px 12px;border-radius:10px;font-size:13px}
+#worldHud button{pointer-events:auto;width:auto;margin:0;padding:10px 14px;background:#f2b705}
+#movePad{position:absolute;left:16px;bottom:18px;display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:6px}
+#movePad button{width:54px;height:54px;margin:0;padding:0;border-radius:14px;background:#07130dcc;color:#fff;border:1px solid #ffffff66;font-size:22px;touch-action:none}
+#movePad .up{grid-column:2}#movePad .left{grid-column:1;grid-row:2}#movePad .down{grid-column:2;grid-row:2}#movePad .right{grid-column:3;grid-row:2}
+#worldTip{position:absolute;right:14px;bottom:24px;max-width:42%;background:#07130dcc;border-radius:10px;padding:10px;font-size:12px}
 </style>
 </head>
 <body>
@@ -44,8 +54,13 @@ small{color:#69746d}
 <p><small>This saves the selected position on the Pattambi map image. Geographic coordinates and the playable 3D world are not yet connected.</small></p>
 <button id="logout" type="button">Back to login</button>
 </section>
-</main>
+<section id="world" aria-label="3D game world">
+ <div id="worldHud"><span>KERALA OPEN WORLD · PATTAMBI</span><button id="exitWorld" type="button">MAP</button></div>
+ <div id="movePad"><button class="up" data-move="forward">▲</button><button class="left" data-move="left">◀</button><button class="down" data-move="back">▼</button><button class="right" data-move="right">▶</button></div>
+ <div id="worldTip">Move with the on-screen arrows or WASD. This is the first playable 3D prototype; roads and terrain are generated placeholders, not an accurate Pattambi road survey.</div>
+</section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 
 <script>
 (()=>{
@@ -66,7 +81,7 @@ small{color:#69746d}
  const map=$('map'),pin=$('spawnPin');
  let spawn={x:50,y:50};
  let zoom=1;
- function setZoom(next){zoom=Math.max(1,Math.min(4,next));map.style.backgroundSize=(zoom*100)+'% auto';$('zoomIn').disabled=zoom>=4;$('zoomOut').disabled=zoom<=1;}
+ function setZoom(next){zoom=Math.max(1,Math.min(4,next));map.style.backgroundSize=(zoom*100)+'% auto';$('zoomIn').disabled=zoom>=4;$('zoomOut').disabled=zoom<=1;$('zoomIn').style.opacity=zoom>=4?'.45':'1';$('zoomOut').style.opacity=zoom<=1?'.45':'1';}
  $('zoomIn').addEventListener('click',e=>{e.stopPropagation();setZoom(zoom+0.5);});
  $('zoomOut').addEventListener('click',e=>{e.stopPropagation();setZoom(zoom-0.5);});
  setZoom(1);
@@ -78,6 +93,7 @@ small{color:#69746d}
    $('startMessage').textContent='';
  }
  function mapTap(e){
+   if(e.target.closest('#mapZoom'))return;
    const r=map.getBoundingClientRect();
    const x=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));
    const y=Math.max(0,Math.min(100,(e.clientY-r.top)/r.height*100));
@@ -85,11 +101,60 @@ small{color:#69746d}
  }
  map.addEventListener('click',mapTap);
  placePin(50,50);
- $('startGame').onclick=()=>{
-   const data={map:'Pattambi',image:'pattambi_blue_boundary_area.png',xPercent:spawn.x,yPercent:spawn.y,zoom};
-   localStorage.setItem('pattambiSpawnPoint',JSON.stringify(data));
-   $('startMessage').textContent='Pattambi spawn position saved on this device. The 3D game world is not connected yet, so this cannot enter a playable game.';
- };
+ let worldStarted=false,scene,renderer,camera,player,worldFrame=0;
+ const held={forward:false,back:false,left:false,right:false};
+ function start3DWorld(){
+   if(!window.THREE){$('startMessage').textContent='3D engine could not load. Check your internet connection and try again.';return;}
+   $('game').style.display='none';$('world').style.display='block';
+   if(worldStarted){return;} worldStarted=true;
+   scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc9e8);scene.fog=new THREE.Fog(0x9bc9e8,75,190);
+   camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.1,400);
+   renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+   renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;
+   $('world').insertBefore(renderer.domElement,$('worldHud'));
+   scene.add(new THREE.HemisphereLight(0xd9efff,0x536044,2));
+   const sun=new THREE.DirectionalLight(0xfff0cf,2.1);sun.position.set(-35,55,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+   const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),new THREE.MeshStandardMaterial({color:0x56864a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+   // Procedural road grid and simple roadside buildings/trees for the first playable prototype.
+   const roadMat=new THREE.MeshStandardMaterial({color:0x343a3c,roughness:1});
+   for(let i=-80;i<=80;i+=32){
+     const a=new THREE.Mesh(new THREE.BoxGeometry(220,.12,7),roadMat);a.position.set(0,.06,i);scene.add(a);
+     const b=new THREE.Mesh(new THREE.BoxGeometry(7,.12,220),roadMat);b.position.set(i,.065,0);scene.add(b);
+   }
+   const buildingMats=[0xd8c9a8,0xc8d4d2,0xd5b6a0,0xe0d7bd].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
+   const treeMat=new THREE.MeshStandardMaterial({color:0x245b32}),trunkMat=new THREE.MeshStandardMaterial({color:0x65452c});
+   for(let i=0;i<130;i++){
+     const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;
+     if(Math.min(...[-80,-48,-16,16,48,80].map(v=>Math.abs(x-v)),...[-80,-48,-16,16,48,80].map(v=>Math.abs(z-v)))<7)continue;
+     if(Math.random()<.52){
+       const h=3+Math.random()*6,tree=new THREE.Mesh(new THREE.ConeGeometry(1.6,h,7),treeMat);tree.position.set(x,h/2,z);tree.castShadow=true;scene.add(tree);
+       const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,1.8,6),trunkMat);trunk.position.set(x,.9,z);scene.add(trunk);
+     }else{
+       const w=4+Math.random()*5,h=3+Math.random()*7,d=4+Math.random()*5;
+       const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),buildingMats[i%buildingMats.length]);b.position.set(x,h/2,z);b.castShadow=true;scene.add(b);
+       const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.3,.35,d+.3),new THREE.MeshStandardMaterial({color:0x7a4434}));roof.position.set(x,h+.16,z);scene.add(roof);
+     }
+   }
+   player=new THREE.Group();
+   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,.9,4,8),new THREE.MeshStandardMaterial({color:0x1b3549}));body.position.y=1.15;body.castShadow=true;player.add(body);
+   const head=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshStandardMaterial({color:0xd8a77c}));head.position.y=2.05;player.add(head);
+   scene.add(player);
+   const saved=JSON.parse(localStorage.getItem('pattambiSpawnPoint')||'null');
+   if(saved){player.position.set((saved.xPercent-50)*1.1,0,(saved.yPercent-50)*1.1);}
+   camera.position.set(player.position.x,player.position.y+5,player.position.z+9);
+   const animate=()=>{if(!$('world').isConnected)return;requestAnimationFrame(animate);
+     const speed=.22,dx=(held.right?1:0)-(held.left?1:0),dz=(held.back?1:0)-(held.forward?1:0);
+     if(dx||dz){const len=Math.hypot(dx,dz);player.position.x+=dx/len*speed;player.position.z+=dz/len*speed;player.rotation.y=Math.atan2(dx,dz);}
+     camera.position.lerp(new THREE.Vector3(player.position.x,player.position.y+5,player.position.z+9),.08);
+     camera.lookAt(player.position.x,player.position.y+1,player.position.z);renderer.render(scene,camera);
+   };animate();
+   addEventListener('resize',()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ }
+ $('startGame').onclick=()=>{localStorage.setItem('pattambiSpawnPoint',JSON.stringify({map:'Pattambi',image:'pattambi_blue_boundary_area.png',xPercent:spawn.x,yPercent:spawn.y,zoom}));start3DWorld();};
+ $('exitWorld').onclick=()=>{$('world').style.display='none';$('game').style.display='block';};
+ document.querySelectorAll('[data-move]').forEach(btn=>{const key=btn.dataset.move;const on=e=>{e.preventDefault();held[key]=true;};const off=e=>{e.preventDefault();held[key]=false;};btn.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>btn.addEventListener(ev,off));});
+ addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='w'||k==='arrowup')held.forward=true;if(k==='s'||k==='arrowdown')held.back=true;if(k==='a'||k==='arrowleft')held.left=true;if(k==='d'||k==='arrowright')held.right=true;});
+ addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(k==='w'||k==='arrowup')held.forward=false;if(k==='s'||k==='arrowdown')held.back=false;if(k==='a'||k==='arrowleft')held.left=false;if(k==='d'||k==='arrowright')held.right=false;});
  if(!window.supabase?.createClient){say('Could not load Supabase. Guest mode is still available.');}
  else{
    client=window.supabase.createClient(URL,KEY);
