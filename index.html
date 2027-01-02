@@ -64,11 +64,18 @@ small{color:#69746d}
  };
  let client=null;
  const map=$('map'),pin=$('spawnPin');
- let spawn={x:50,y:50};\n let zoom=1;\n function setZoom(next){zoom=Math.max(1,Math.min(4,next));map.style.backgroundSize=(zoom*100)+'% auto';$('zoomIn').disabled=zoom>=4;$('zoomOut').disabled=zoom<=1;}
+ let spawn={x:50,y:50};
+ let zoom=1;
+ function setZoom(next){zoom=Math.max(1,Math.min(4,next));map.style.backgroundSize=(zoom*100)+'% auto';$('zoomIn').disabled=zoom>=4;$('zoomOut').disabled=zoom<=1;}
+ $('zoomIn').addEventListener('click',e=>{e.stopPropagation();setZoom(zoom+0.5);});
+ $('zoomOut').addEventListener('click',e=>{e.stopPropagation();setZoom(zoom-0.5);});
+ setZoom(1);
  function placePin(x,y){
    spawn={x,y};
    pin.style.left=x+'%';pin.style.top=y+'%';
    $('selectedInfo').textContent='Selected map position: '+x.toFixed(1)+'% across, '+y.toFixed(1)+'% down.';
+   $('startGame').style.display='block';
+   $('startMessage').textContent='';
  }
  function mapTap(e){
    const r=map.getBoundingClientRect();
@@ -78,8 +85,8 @@ small{color:#69746d}
  }
  map.addEventListener('click',mapTap);
  placePin(50,50);
- $('confirmLocation').onclick=()=>{
-   const data={map:'Pattambi',image:'pattambi_blue_boundary_area.png',xPercent:spawn.x,yPercent:spawn.y};
+ $('startGame').onclick=()=>{
+   const data={map:'Pattambi',image:'pattambi_blue_boundary_area.png',xPercent:spawn.x,yPercent:spawn.y,zoom};
    localStorage.setItem('pattambiSpawnPoint',JSON.stringify(data));
    $('startMessage').textContent='Pattambi spawn position saved on this device. The 3D game world is not connected yet, so this cannot enter a playable game.';
  };
