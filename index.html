@@ -11,11 +11,11 @@ input{width:100%;padding:14px;margin:8px 0;border:1px solid #9aa49c;border-radiu
 button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:10px;background:#f2b705;color:#14231f;font-weight:800;font-size:15px}
 button.secondary{background:#e6e9e1}button.guest{background:#173e30;color:#fff}button:disabled{opacity:.55}
 #message{min-height:42px;font-size:14px;white-space:pre-wrap;color:#a12a20}#message.ok{color:#176b3a}
-#game{display:none;text-align:center}#game button{max-width:240px}
+#game{display:none;text-align:center}#game button{max-width:240px}#map{height:55vh;min-height:300px;border-radius:12px;margin:14px 0}#locationSelect{width:100%;padding:13px;border:1px solid #9aa49c;border-radius:10px;font-size:16px;margin:8px 0}.mapnote{font-size:13px}#startMessage{font-size:14px;color:#176b3a;min-height:24px}
 #modeLabel{display:inline-block;background:#e6e9e1;border-radius:20px;padding:6px 12px;font-size:12px;font-weight:800}
 small{color:#69746d}
 </style>
-</head>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"></head>
 <body>
 <main class="card">
 <section id="auth">
@@ -33,14 +33,22 @@ small{color:#69746d}
 <small>Guest play does not require an account. Account sign-in uses Supabase.</small>
 </section>
 <section id="game">
-<h1>KERALA OPEN WORLD</h1>
+<h1>CHOOSE YOUR STARTING LOCATION</h1>
 <p id="modeLabel">GUEST MODE</p>
-<p id="welcome">You entered as a guest.</p>
-<p><b>Game build pending:</b> this GitHub page currently contains the login and entry screen only. The playable game source and processed Kerala map still need to be added before gameplay can start.</p>
+<p id="welcome">Choose where your Kerala journey begins.</p>
+<div id="map"></div>
+<p class="mapnote">Tap a map marker or select a district town. Map data © OpenStreetMap contributors.</p>
+<label for="locationSelect"><b>Starting location</b></label>
+<select id="locationSelect"></select>
+<p id="selectedInfo">Selected: Thiruvananthapuram</p>
+<button id="confirmLocation" type="button">CONFIRM START LOCATION</button>
+<p id="startMessage" role="status"></p>
+<p><small>The selected starting point is saved on this device. The playable 3D world still needs to be connected to this selector.</small></p>
 <button id="logout" type="button">Back to login</button>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (()=>{
  const URL='https://lmflzhnditioisnuqksj.supabase.co';
@@ -55,8 +63,35 @@ small{color:#69746d}
    game.style.display=entered?'block':'none';
    $('modeLabel').textContent=session?'ACCOUNT MODE':'GUEST MODE';
    $('welcome').textContent=session?'You are signed in.':'You entered as a guest. No account is required.';
+   if(entered)setTimeout(initKeralaMap,150);
  };
  let client=null;
+ const startPlaces=[
+  ['Thiruvananthapuram','Thiruvananthapuram',8.5241,76.9366],['Kollam','Kollam',8.8932,76.6141],
+  ['Pathanamthitta','Pathanamthitta',9.2648,76.7870],['Alappuzha','Alappuzha',9.4981,76.3388],
+  ['Kottayam','Kottayam',9.5916,76.5222],['Idukki','Painavu',9.8500,76.9667],
+  ['Ernakulam','Kochi',9.9312,76.2673],['Thrissur','Thrissur',10.5276,76.2144],
+  ['Palakkad','Palakkad',10.7867,76.6548],['Malappuram','Malappuram',11.0510,76.0711],
+  ['Kozhikode','Kozhikode',11.2588,75.7804],['Wayanad','Kalpetta',11.6100,76.0820],
+  ['Kannur','Kannur',11.8745,75.3704],['Kasaragod','Kasaragod',12.4996,74.9869]
+ ];
+ let keralaMap=null,placeMarkers=[],chosenPlace=startPlaces[0];
+ const select=$('locationSelect');
+ startPlaces.forEach(p=>{const o=document.createElement('option');o.value=p[0];o.textContent=p[1]+' — '+p[0];select.appendChild(o)});
+ function choosePlace(p){chosenPlace=p;select.value=p[0];$('selectedInfo').textContent='Selected: '+p[1]+' ('+p[0]+' district)';if(keralaMap)keralaMap.setView([p[2],p[3]],9)}
+ function initKeralaMap(){
+  if(!window.L){$('startMessage').textContent='Map could not load. Please check your internet connection.';return}
+  if(!keralaMap){
+   keralaMap=L.map('map').setView([10.35,76.25],7);
+   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(keralaMap);
+   startPlaces.forEach(p=>{const m=L.marker([p[2],p[3]]).addTo(keralaMap).bindPopup('<b>'+p[1]+'</b><br>'+p[0]+' district');m.on('click',()=>choosePlace(p));placeMarkers.push(m)});
+  }
+  setTimeout(()=>keralaMap.invalidateSize(),100);
+ }
+ select.addEventListener('change',()=>choosePlace(startPlaces.find(p=>p[0]===select.value)));
+ choosePlace(chosenPlace);
+ $('confirmLocation').onclick=()=>{localStorage.setItem('keralaOpenWorldStartingLocation',JSON.stringify({district:chosenPlace[0],town:chosenPlace[1],lat:chosenPlace[2],lng:chosenPlace[3]}));$('startMessage').textContent='Starting location saved: '+chosenPlace[1]+', '+chosenPlace[0]+'. The 3D game world is not yet connected to this selection.'};
+
  if(!window.supabase?.createClient){say('Could not load Supabase. Guest mode is still available.');}
  else{
    client=window.supabase.createClient(URL,KEY);
