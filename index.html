@@ -37,13 +37,13 @@ small{color:#69746d}
 <p id="modeLabel">GUEST MODE</p>
 <p id="welcome">Choose where your Kerala journey begins.</p>
 <div id="map"></div>
-<p class="mapnote">Tap a map marker or select a district town. Map data © OpenStreetMap contributors.</p>
+<p class="mapnote">Tap ANY point on the map to choose your exact spawn location. You can zoom in, and drag the pin to fine-tune it. Map data © OpenStreetMap contributors.</p>
 <label for="locationSelect"><b>Starting location</b></label>
 <select id="locationSelect"></select>
-<p id="selectedInfo">Selected: Thiruvananthapuram</p>
+<p id="selectedInfo">Selected spawn: Thiruvananthapuram</p>
 <button id="confirmLocation" type="button">CONFIRM START LOCATION</button>
 <p id="startMessage" role="status"></p>
-<p><small>The selected starting point is saved on this device. The playable 3D world still needs to be connected to this selector.</small></p>
+<p><small>Your exact map coordinates are saved on this device. The playable 3D world still needs to be connected to this selector.</small></p>
 <button id="logout" type="button">Back to login</button>
 </section>
 </main>
@@ -75,22 +75,34 @@ small{color:#69746d}
   ['Kozhikode','Kozhikode',11.2588,75.7804],['Wayanad','Kalpetta',11.6100,76.0820],
   ['Kannur','Kannur',11.8745,75.3704],['Kasaragod','Kasaragod',12.4996,74.9869]
  ];
- let keralaMap=null,placeMarkers=[],chosenPlace=startPlaces[0];
+ let keralaMap=null,placeMarkers=[],chosenPlace=startPlaces[0],spawnPin=null,spawnPoint={lat:startPlaces[0][2],lng:startPlaces[0][3],label:startPlaces[0][1],district:startPlaces[0][0]};
  const select=$('locationSelect');
  startPlaces.forEach(p=>{const o=document.createElement('option');o.value=p[0];o.textContent=p[1]+' — '+p[0];select.appendChild(o)});
- function choosePlace(p){chosenPlace=p;select.value=p[0];$('selectedInfo').textContent='Selected: '+p[1]+' ('+p[0]+' district)';if(keralaMap)keralaMap.setView([p[2],p[3]],9)}
+ function showSpawnPoint(lat,lng,label='Custom map point',district='Not specified'){
+  spawnPoint={lat:Number(lat),lng:Number(lng),label,district};
+  $('selectedInfo').textContent='Spawn: '+label+' | '+spawnPoint.lat.toFixed(6)+', '+spawnPoint.lng.toFixed(6);
+  if(keralaMap){
+   if(!spawnPin)spawnPin=L.marker([lat,lng],{draggable:true}).addTo(keralaMap).bindPopup('Your spawn location');
+   else spawnPin.setLatLng([lat,lng]);
+   spawnPin.openPopup();
+  }
+ }
+ function choosePlace(p){chosenPlace=p;select.value=p[0];showSpawnPoint(p[2],p[3],p[1],p[0]);if(keralaMap)keralaMap.setView([p[2],p[3]],11)}
  function initKeralaMap(){
   if(!window.L){$('startMessage').textContent='Map could not load. Please check your internet connection.';return}
   if(!keralaMap){
    keralaMap=L.map('map').setView([10.35,76.25],7);
    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(keralaMap);
-   startPlaces.forEach(p=>{const m=L.marker([p[2],p[3]]).addTo(keralaMap).bindPopup('<b>'+p[1]+'</b><br>'+p[0]+' district');m.on('click',()=>choosePlace(p));placeMarkers.push(m)});
+   startPlaces.forEach(p=>{const m=L.marker([p[2],p[3]]).addTo(keralaMap).bindPopup('<b>'+p[1]+'</b><br>'+p[0]+' district<br>Tap anywhere to set a custom spawn point');m.on('click',()=>choosePlace(p));placeMarkers.push(m)});
+   keralaMap.on('click',e=>showSpawnPoint(e.latlng.lat,e.latlng.lng,'Custom map point','Not specified'));
+   spawnPin=L.marker([spawnPoint.lat,spawnPoint.lng],{draggable:true}).addTo(keralaMap).bindPopup('Your spawn location');
+   spawnPin.on('dragend',()=>{const p=spawnPin.getLatLng();showSpawnPoint(p.lat,p.lng,'Custom map point','Not specified')});
   }
   setTimeout(()=>keralaMap.invalidateSize(),100);
  }
  select.addEventListener('change',()=>choosePlace(startPlaces.find(p=>p[0]===select.value)));
  choosePlace(chosenPlace);
- $('confirmLocation').onclick=()=>{localStorage.setItem('keralaOpenWorldStartingLocation',JSON.stringify({district:chosenPlace[0],town:chosenPlace[1],lat:chosenPlace[2],lng:chosenPlace[3]}));$('startMessage').textContent='Starting location saved: '+chosenPlace[1]+', '+chosenPlace[0]+'. The 3D game world is not yet connected to this selection.'};
+ $('confirmLocation').onclick=()=>{const data={district:spawnPoint.district,town:spawnPoint.label,lat:spawnPoint.lat,lng:spawnPoint.lng,custom:spawnPoint.label==='Custom map point'};localStorage.setItem('keralaOpenWorldStartingLocation',JSON.stringify(data));$('startMessage').textContent='Exact spawn point saved: '+spawnPoint.lat.toFixed(6)+', '+spawnPoint.lng.toFixed(6)+'. The 3D game world is not yet connected to this selection.'};
 
  if(!window.supabase?.createClient){say('Could not load Supabase. Guest mode is still available.');}
  else{
